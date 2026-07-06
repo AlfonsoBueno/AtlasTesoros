@@ -1,0 +1,933 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atlas del Patrimonio — El viaje de los tesoros</title>
+<script>
+  (function(){
+    var t = localStorage.getItem('atlas-theme') || (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+    document.documentElement.setAttribute('data-theme', t);
+  })();
+</script>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 46 40'%3E%3Crect x='0' y='34' width='46' height='4' fill='%23E9EAEE'/%3E%3Cpolygon points='23,0 45,15 1,15' fill='%23D2A24C'/%3E%3Crect x='4' y='15' width='4' height='19' fill='%237D9BB5'/%3E%3Crect x='13' y='15' width='4' height='19' fill='%237D9BB5'/%3E%3Crect x='21' y='15' width='4' height='19' fill='%237D9BB5'/%3E%3Crect x='29' y='15' width='4' height='19' fill='%237D9BB5'/%3E%3Crect x='37' y='15' width='4' height='19' fill='%237D9BB5'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..600&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flag-icons@7.2.3/css/flag-icons.min.css">
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+<style>
+  :root{
+    --bg:#0F1115; --panel:#14171D; --panel-2:#1A1E26; --panel-3:#232833; --line:#2A2F3A;
+    --text:#E9EAEE; --text-soft:#969AA6; --text-faint:#5C616E;
+    --accent:#D2A24C; --accent-soft:#E4C384; --steel:#7D9BB5; --sage:#6DB79C; --terra:#D67A6E;
+    --sea:#0C0E13;
+    --glass:#14171Dcc; --stage-a:#14171F; --stage-b:#0F1115;
+    --map-nodata:#12162A; --map-country:#20263F; --map-hover:#2C3355;
+    --serif:'Newsreader', Georgia, 'Times New Roman', serif;
+    --sans:'Inter', system-ui, -apple-system, sans-serif;
+    --mono:'IBM Plex Mono', ui-monospace, monospace;
+  }
+  :root[data-theme="light"]{
+    --bg:#F6F3EC; --panel:#FFFFFF; --panel-2:#F1EDE3; --panel-3:#E7E1D0; --line:#DDD5C0;
+    --text:#221F1A; --text-soft:#5C5646; --text-faint:#948D78;
+    --accent:#B8792E; --accent-soft:#CC9550; --steel:#3E6A8A; --sage:#3F8F72; --terra:#B4483B;
+    --sea:#DCE3E6;
+    --glass:#FFFFFFcc; --stage-a:#FBF9F3; --stage-b:#F1ECE0;
+    --map-nodata:#EAE4D4; --map-country:#D6CDB4; --map-hover:#C7BC9C;
+  }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; padding:0; background:var(--bg); font-family:var(--sans); color:var(--text); -webkit-font-smoothing:antialiased; transition:background-color .25s ease, color .25s ease; }
+  ::-webkit-scrollbar{ width:8px; height:8px; }
+  ::-webkit-scrollbar-thumb{ background:var(--line); border-radius:8px; }
+  ::-webkit-scrollbar-track{ background:transparent; }
+
+  #app{ height:100vh; display:flex; overflow:hidden; }
+
+  /* flag chip: real flag icon (flag-icons) with a hairline ring; falls back to nothing if the code is unknown */
+  .flag{ display:inline-block; border-radius:2px; box-shadow:0 0 0 1px var(--line); background-size:cover; background-position:50%; flex-shrink:0; }
+
+  .theme-toggle{ width:30px; height:30px; border-radius:8px; border:1px solid var(--line); background:var(--panel-2); color:var(--text-soft); cursor:pointer; display:flex; align-items:center; justify-content:center; flex-shrink:0; transition:border-color .12s,color .12s; }
+  .theme-toggle:hover{ border-color:var(--accent); color:var(--accent); }
+
+  /* ================= LEFT RAIL — origin picker ================= */
+  .rail{ width:320px; flex-shrink:0; display:flex; flex-direction:column; background:var(--panel); border-right:1px solid var(--line); }
+  .rail-top{ display:flex; align-items:center; gap:11px; padding:20px 20px 6px; }
+  .brand-badge{ width:34px; height:34px; border-radius:8px; background:var(--panel-2); border:1px solid var(--line); display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+  .brand{ flex:1; min-width:0; }
+  .brand h1{ font-family:var(--serif); font-weight:600; font-size:17px; letter-spacing:.1px; margin:0; line-height:1.05; }
+  .brand .tag{ font-family:var(--mono); font-size:9.5px; color:var(--text-faint); letter-spacing:1.4px; margin-top:2px; }
+  .rail-lead{ padding:16px 20px 14px; }
+  .rail-lead .q{ font-family:var(--serif); font-weight:400; font-size:15.5px; line-height:1.42; color:var(--text-soft); }
+  .rail-lead .q b{ color:var(--text); font-weight:600; font-style:italic; }
+
+  .rail-search{ margin:0 20px 14px; display:flex; align-items:center; gap:9px; background:var(--panel-2); border:1px solid var(--line); border-radius:8px; padding:9px 12px; transition:border-color .12s; }
+  .rail-search:focus-within{ border-color:var(--steel); }
+  .rail-search input{ border:none; outline:none; background:transparent; font-family:var(--sans); font-size:13px; color:var(--text); width:100%; }
+  .rail-search input::placeholder{ color:var(--text-faint); }
+  .rail-search .icon{ color:var(--text-faint); display:flex; flex-shrink:0; }
+
+  .rail-eyebrow{ display:flex; align-items:center; justify-content:space-between; padding:0 20px; margin-bottom:9px; font-family:var(--mono); font-size:9.5px; letter-spacing:1.2px; color:var(--text-faint); text-transform:uppercase; }
+
+  .origins{ flex:1; min-height:0; overflow-y:auto; padding:0 12px 12px; display:flex; flex-direction:column; }
+  .o-row{ display:grid; grid-template-columns:20px 28px 1fr auto; align-items:center; gap:11px; padding:10px 10px; border-radius:7px; cursor:pointer; border-left:2px solid transparent; transition:background .1s; }
+  .o-row + .o-row{ border-top:1px solid transparent; }
+  .o-row:hover{ background:var(--panel-2); }
+  .o-row.active{ background:var(--panel-2); border-left-color:var(--accent); }
+  .o-rank{ font-family:var(--mono); font-size:10.5px; color:var(--text-faint); }
+  .o-flag{ width:24px; height:17px; }
+  .o-main{ min-width:0; }
+  .o-name{ font-size:13.5px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .o-meta{ font-family:var(--mono); font-size:10px; color:var(--text-faint); margin-top:1px; }
+  .o-right{ text-align:right; }
+  .o-count{ font-family:var(--mono); font-size:13px; font-weight:600; color:var(--text); font-variant-numeric:tabular-nums; }
+  .o-row.active .o-count{ color:var(--accent); }
+  .o-sub{ font-family:var(--mono); font-size:9px; color:var(--text-faint); text-transform:uppercase; letter-spacing:.4px; margin-top:1px; }
+
+  .rail-foot{ padding:12px 20px 18px; border-top:1px solid var(--line); }
+  .net-btn{ width:100%; display:flex; align-items:center; justify-content:center; gap:9px; font-family:var(--sans); font-weight:500; font-size:12.5px; color:var(--text-soft); background:transparent; border:1px solid var(--line); border-radius:8px; padding:11px; cursor:pointer; transition:border-color .12s,color .12s,background .12s; }
+  .net-btn svg{ opacity:.7; }
+  .net-btn:hover{ border-color:var(--steel); color:var(--text); background:var(--panel-2); }
+  .net-btn.active{ border-color:var(--steel); color:var(--text); background:var(--panel-2); }
+  .net-btn.active svg{ opacity:1; }
+
+  /* ================= MAP ================= */
+  #stage{ flex:1; position:relative; min-width:0; background:
+    radial-gradient(ellipse 92% 74% at 50% 46%, var(--stage-a) 0%, var(--stage-b) 72%); transition:background .25s ease; }
+  #map{ position:absolute; inset:0; }
+  #map svg{ cursor:grab; }
+  #map svg:active{ cursor:grabbing; }
+  .loading{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; gap:10px; font-family:var(--mono); font-size:12px; color:var(--text-soft); text-align:center; }
+  .loading button{ font-family:var(--sans); font-weight:500; font-size:12px; border:1px solid var(--line); background:var(--panel-2); color:var(--text); border-radius:7px; padding:7px 13px; cursor:pointer; }
+
+  .stage-hud{ position:absolute; top:22px; left:26px; right:26px; display:flex; align-items:flex-start; justify-content:space-between; gap:16px; pointer-events:none; }
+  .hud-title{ pointer-events:none; }
+  .hud-title .big{ font-family:var(--serif); font-weight:500; font-size:29px; letter-spacing:-.2px; line-height:1.06; text-shadow:0 2px 24px #000c; }
+  .hud-title .big .accent{ color:var(--accent); font-style:italic; font-weight:500; }
+  .hud-title .sub{ font-family:var(--mono); font-size:11px; color:var(--text-soft); margin-top:9px; letter-spacing:.2px; }
+  .hud-stats{ display:flex; gap:11px; pointer-events:auto; }
+  .stat{ background:var(--glass); border:1px solid var(--line); border-radius:9px; padding:11px 16px; backdrop-filter:blur(8px); min-width:100px; }
+  .stat .n{ font-family:var(--mono); font-weight:600; font-size:21px; line-height:1; font-variant-numeric:tabular-nums; letter-spacing:-.5px; }
+  .stat .l{ font-family:var(--mono); font-size:9px; color:var(--text-faint); text-transform:uppercase; letter-spacing:.8px; margin-top:6px; }
+
+  .legend{ position:absolute; left:26px; bottom:24px; pointer-events:none; background:var(--glass); border:1px solid var(--line); border-radius:9px; padding:13px 16px; backdrop-filter:blur(6px); }
+  .legend-title{ font-family:var(--mono); font-size:9px; color:var(--text-faint); margin-bottom:11px; letter-spacing:1px; text-transform:uppercase; }
+  .legend-row{ display:flex; align-items:center; gap:10px; margin-bottom:8px; font-family:var(--sans); font-size:11px; color:var(--text-soft); }
+  .legend-row:last-child{ margin-bottom:0; }
+  .lg-origin{ width:12px; height:12px; border-radius:50%; background:var(--accent); flex-shrink:0; }
+  .lg-museum{ width:13px; height:13px; border-radius:3px; background:var(--panel-2); border:1.5px solid var(--steel); flex-shrink:0; }
+  .lg-arc{ width:22px; height:0; border-top:2px solid var(--accent); flex-shrink:0; }
+
+  .zoom-controls{ position:absolute; right:24px; bottom:24px; display:flex; flex-direction:column; gap:7px; }
+  .zoom-controls button{ width:36px; height:36px; border-radius:8px; border:1px solid var(--line); background:var(--glass); color:var(--text-soft); font-size:17px; cursor:pointer; backdrop-filter:blur(4px); font-family:inherit; transition:border-color .12s,color .12s; }
+  .zoom-controls button:hover{ border-color:var(--steel); color:var(--text); }
+
+  /* tooltip stays dark regardless of theme (common pattern: always-dark popovers read best over both) */
+  .tooltip{ position:absolute; pointer-events:none; z-index:30; background:#14161Ef5; border:1px solid #2A2F3A; border-radius:8px; padding:9px 12px; font-family:var(--sans); font-size:12px; color:#E9EAEE; opacity:0; transition:opacity .1s; white-space:nowrap; box-shadow:0 8px 26px #000b; }
+  .tooltip .tt-mono{ font-family:var(--mono); font-variant-numeric:tabular-nums; }
+
+  /* arcs + nodes */
+  .arc{ fill:none; stroke-linecap:round; }
+  .arc.dim{ stroke:var(--steel); opacity:.18; }
+  .arc.live{ stroke:var(--accent); opacity:.9; animation:flow 1.8s linear infinite; }
+  @keyframes flow{ to{ stroke-dashoffset:-26; } }
+  .m-node, .o-node{ cursor:pointer; }
+  .m-chip{ transition:stroke .12s, filter .12s; }
+  .m-node:hover .m-chip{ filter:brightness(1.18); }
+  .o-glow{ animation:opulse 2.6s ease-in-out infinite; }
+  @keyframes opulse{ 0%,100%{ opacity:.55; } 50%{ opacity:.16; } }
+  .country-hl{ transition:fill .15s ease; }
+  @media (prefers-reduced-motion: reduce){ .arc.live{ animation:none; } .o-glow{ animation:none; } }
+
+  /* ================= RIGHT PANEL ================= */
+  .panel{ width:0; flex-shrink:0; background:var(--panel); border-left:1px solid var(--line); overflow:hidden; transition:width .28s cubic-bezier(.4,0,.2,1); }
+  .panel.open{ width:376px; }
+  .panel-inner{ width:376px; height:100%; overflow-y:auto; }
+  .pnl-hero{ padding:22px 22px 18px; border-bottom:1px solid var(--line); }
+  .pnl-top{ display:flex; align-items:flex-start; gap:13px; }
+  .pnl-flag{ width:46px; height:46px; border-radius:9px; }
+  .pnl-titles{ flex:1; min-width:0; }
+  .pnl-kicker{ font-family:var(--mono); font-size:9.5px; letter-spacing:1.2px; color:var(--text-faint); text-transform:uppercase; }
+  .pnl-name{ font-family:var(--serif); font-weight:600; font-size:27px; letter-spacing:-.2px; margin:4px 0 0; }
+  .pnl-close{ width:28px; height:28px; border-radius:7px; border:1px solid var(--line); background:transparent; color:var(--text-soft); font-size:15px; line-height:1; cursor:pointer; flex-shrink:0; transition:border-color .12s,color .12s; }
+  .pnl-close:hover{ border-color:var(--terra); color:var(--terra); }
+  .pnl-headline{ display:flex; gap:26px; margin-top:20px; }
+  .ph-block .n{ font-family:var(--mono); font-weight:600; font-size:27px; line-height:1; font-variant-numeric:tabular-nums; letter-spacing:-.8px; }
+  .ph-block .n.gold{ color:var(--accent); }
+  .ph-block .n.teal{ color:var(--steel); }
+  .ph-block .l{ font-size:11px; color:var(--text-soft); margin-top:7px; line-height:1.35; }
+  .pnl-caveat{ font-size:11px; color:var(--text-faint); line-height:1.55; margin-top:18px; padding-top:15px; border-top:1px solid var(--line); }
+
+  .pnl-sec{ padding:18px 22px 4px; }
+  .pnl-label{ font-family:var(--mono); font-size:9.5px; letter-spacing:1.2px; color:var(--text-faint); text-transform:uppercase; margin-bottom:13px; }
+  .hold{ border:1px solid var(--line); border-radius:9px; margin-bottom:9px; overflow:hidden; background:var(--panel-2); transition:border-color .12s; }
+  .hold.open{ border-color:var(--panel-3); }
+  .hold-head{ display:flex; align-items:center; gap:12px; padding:13px; cursor:pointer; }
+  .hold-head:hover{ background:var(--panel-3); }
+  .hold-flag{ width:28px; height:20px; }
+  .hold-main{ flex:1; min-width:0; }
+  .hold-name{ font-size:13.5px; font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .hold-bar{ height:4px; border-radius:2px; margin-top:7px; background:var(--panel-3); overflow:hidden; }
+  .hold-bar > i{ display:block; height:100%; border-radius:2px; background:var(--accent); opacity:.85; }
+  .hold-count{ text-align:right; flex-shrink:0; display:flex; align-items:center; gap:9px; }
+  .hold-count .c{ font-family:var(--mono); font-size:13px; font-weight:600; color:var(--text); font-variant-numeric:tabular-nums; }
+  .hold.open .hold-count .c{ color:var(--accent); }
+  .hold-count .caret{ font-size:8px; color:var(--text-faint); }
+  .hold-body{ padding:0 13px; max-height:0; overflow:hidden; transition:max-height .28s ease, padding .28s ease; }
+  .hold.open .hold-body{ max-height:1600px; padding:2px 13px 14px; }
+  .hold-note{ font-size:11px; color:var(--text-soft); line-height:1.55; background:var(--panel); border:1px solid var(--line); border-radius:7px; padding:10px 11px; margin-bottom:13px; }
+  .piece{ border-left:2px solid var(--line); padding:1px 0 1px 12px; margin-bottom:14px; }
+  .piece:last-child{ margin-bottom:2px; }
+  .piece-top{ display:flex; justify-content:space-between; align-items:baseline; gap:8px; margin-bottom:4px; }
+  .piece-name{ font-weight:600; font-size:13px; }
+  .piece-status{ font-family:var(--mono); font-size:9px; white-space:nowrap; padding:2px 7px; border-radius:5px; font-weight:500; text-transform:uppercase; letter-spacing:.4px; }
+  .piece-meta{ font-family:var(--mono); font-size:10px; color:var(--text-faint); margin-bottom:7px; }
+  .piece-desc{ font-size:12px; line-height:1.55; color:var(--text-soft); margin:0; }
+  .pnl-source{ font-size:10.5px; color:var(--text-faint); line-height:1.65; margin:6px 0 0; padding:16px 22px 32px; }
+
+  @media(max-width:1180px){ .panel.open{ width:334px; } .panel-inner{ width:334px; } }
+  @media(max-width:1024px){
+    #app{ flex-direction:column; overflow-y:auto; height:auto; min-height:100vh; }
+    .rail{ width:auto; height:auto; }
+    .origins{ max-height:230px; }
+    #stage{ height:64vh; }
+    .panel{ width:auto !important; border-left:none; border-top:1px solid var(--line); }
+    .panel:not(.open){ display:none; }
+    .panel-inner{ width:auto; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- LEFT RAIL -->
+  <div class="rail">
+    <div class="rail-top">
+      <div class="brand-badge">
+        <svg width="20" height="17" viewBox="0 0 46 40">
+          <rect x="0" y="34" width="46" height="4" fill="#E9EAEE"/>
+          <polygon points="23,0 45,15 1,15" fill="#D2A24C"/>
+          <rect x="4" y="15" width="4" height="19" fill="#7D9BB5"/>
+          <rect x="13" y="15" width="4" height="19" fill="#7D9BB5"/>
+          <rect x="21" y="15" width="4" height="19" fill="#7D9BB5"/>
+          <rect x="29" y="15" width="4" height="19" fill="#7D9BB5"/>
+          <rect x="37" y="15" width="4" height="19" fill="#7D9BB5"/>
+        </svg>
+      </div>
+      <div class="brand">
+        <h1>Atlas del Patrimonio</h1>
+        <div class="tag">EL VIAJE DE LOS TESOROS</div>
+      </div>
+      <button class="theme-toggle" id="themeToggle" aria-label="Cambiar tema claro/oscuro"></button>
+    </div>
+
+    <div class="rail-lead">
+      <div class="q">¿Dónde acabó el patrimonio de <b>cada país</b>? Elige un país de origen y sigue sus piezas por los grandes museos del mundo.</div>
+    </div>
+
+    <div class="rail-search">
+      <span class="icon"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="5"/><line x1="10.8" y1="10.8" x2="14.5" y2="14.5" stroke-linecap="round"/></svg></span>
+      <input type="text" id="originSearch" list="originList" placeholder="Buscar país de origen…" aria-label="Buscar país de origen">
+      <datalist id="originList"></datalist>
+    </div>
+
+    <div class="rail-eyebrow"><span>País de origen</span><span>Piezas fuera</span></div>
+    <div class="origins" id="origins"></div>
+
+    <div class="rail-foot">
+      <button class="net-btn" id="netBtn"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="3" cy="8" r="1.6"/><circle cx="13" cy="4" r="1.6"/><circle cx="13" cy="12" r="1.6"/><line x1="4.4" y1="7.3" x2="11.6" y2="4.6" stroke-linecap="round"/><line x1="4.4" y1="8.7" x2="11.6" y2="11.4" stroke-linecap="round"/></svg>Ver toda la red de dispersión</button>
+    </div>
+  </div>
+
+  <!-- MAP STAGE -->
+  <div id="stage">
+    <div id="map"></div>
+    <div class="loading" id="loading">Cargando mapa…</div>
+
+    <div class="stage-hud">
+      <div class="hud-title">
+        <div class="big" id="hudBig">La <span class="accent">diáspora</span> del patrimonio</div>
+        <div class="sub" id="hudSub">10 grandes museos · 16 países de origen · piezas documentadas fuera de casa</div>
+      </div>
+      <div class="hud-stats" id="hudStats"></div>
+    </div>
+
+    <div class="legend">
+      <div class="legend-title">Cómo leer el mapa</div>
+      <div class="legend-row"><span class="lg-origin"></span>País de origen</div>
+      <div class="legend-row"><span class="lg-museum"></span>Museo que lo custodia</div>
+      <div class="legend-row"><span class="lg-arc"></span>Grosor = nº de piezas</div>
+    </div>
+
+    <div class="zoom-controls">
+      <button id="zoomIn" aria-label="Acercar">+</button>
+      <button id="zoomOut" aria-label="Alejar">−</button>
+      <button id="zoomReset" aria-label="Restablecer vista">⤢</button>
+    </div>
+  </div>
+
+  <!-- RIGHT PANEL -->
+  <div class="panel" id="panel"><div class="panel-inner" id="panelInner"></div></div>
+</div>
+
+<script>
+const WORLD_URL = "https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json";
+const W = 1000, H = 620;
+
+const ES = { Iraq:'Irak', Italy:'Italia', Egypt:'Egipto', France:'Francia', Turkey:'Turquía',
+  Germany:'Alemania', Greece:'Grecia', China:'China', India:'India', Nigeria:'Nigeria',
+  Iran:'Irán', Syria:'Siria', Lebanon:'Líbano', Cambodia:'Camboya',
+  Indonesia:'Indonesia', Mali:'Malí', Benin:'Benín', 'Sri Lanka':'Sri Lanka',
+  Japan:'Japón', 'United States of America':'EE. UU.', 'Papua New Guinea':'Papúa N. Guinea',
+  Mexico:'México', Afghanistan:'Afganistán', Sudan:'Sudán', Cyprus:'Chipre',
+  'South Africa':'Sudáfrica', Pakistan:'Pakistán', Australia:'Australia', Peru:'Perú',
+  Ethiopia:'Etiopía', Jordan:'Jordania' };
+
+// ISO 3166-1 alpha-2 codes rendered as monospace chips (professional, and dodges
+// Windows' broken flag-emoji rendering that shows regional-indicator letters in a box)
+const ORIGIN_ISO = { Iraq:'IQ', Italy:'IT', Egypt:'EG', France:'FR', Turkey:'TR',
+  Germany:'DE', Greece:'GR', China:'CN', India:'IN', Nigeria:'NG', Iran:'IR',
+  Syria:'SY', Lebanon:'LB', Cambodia:'KH', Indonesia:'ID', Mali:'ML', Benin:'BJ',
+  Japan:'JP', 'United States of America':'US', 'Papua New Guinea':'PG', Mexico:'MX',
+  Afghanistan:'AF', Sudan:'SD', Cyprus:'CY', 'South Africa':'ZA', Pakistan:'PK',
+  Australia:'AU', Peru:'PE', Ethiopia:'ET', Jordan:'JO' };
+const HOLDER_ISO = { 'Reino Unido':'GB', 'Francia':'FR', 'EE. UU.':'US', 'Alemania':'DE',
+  'Ciudad del Vaticano':'VA', 'Rusia':'RU', 'Países Bajos':'NL' };
+
+// approximate host-city coordinates [lon,lat] per museum (for placing museum nodes + arcs)
+const HOST_POINT = { bm:[-0.1276,51.5072], louvre:[2.3522,48.8566], met:[-73.9857,40.7484], berlin:[13.4050,52.5200],
+  vatican:[12.4534,41.9029], hermitage:[30.3141,59.9386], rijks:[4.9041,52.3676], va:[-0.20,51.4952],
+  quaibranly:[2.2977,48.8600], smithsonian:[-77.0369,38.9072] };
+
+const HOLDERS = {
+  bm: {
+    name:'British Museum', country:'Reino Unido', museums:['British Museum'],
+    headline:'≈8 millones de objetos · 2,2 M catalogados de 212 países',
+    source:'Cifras exactas del análisis de Al Jazeera sobre la base de datos en línea del British Museum (30 ago. 2023). "Piezas" incluye desde monedas y fragmentos de cerámica hasta grandes esculturas; la base cubre ≈la mitad de la colección.',
+    counts:{ Iraq:164140, Italy:147697, Egypt:119854, France:81980, Turkey:73922, Germany:66273, Greece:64928, China:58749, India:52518, Iran:50652, Japan:42649, 'United States of America':29280, Syria:22021, 'Papua New Guinea':18171, Nigeria:16496, Mexico:16440, Afghanistan:14589, Sudan:14501, Cyprus:13993, 'South Africa':10991, Pakistan:10407, Australia:10068, Indonesia:10062, Peru:9269, 'Sri Lanka':5533, Jordan:3901, Ethiopia:2923 },
+    notes:{
+      Nigeria:'16.496 objetos nigerianos; entre ellos ≈900 del Reino de Benín (los "Bronces de Benín"), saqueados en la expedición punitiva británica de 1897.',
+      Ethiopia:'Incluye los "tesoros de Maqdala" (tabots, manuscritos, coronas), saqueados tras la batalla de Maqdala en 1868. Etiopía reclama su devolución.',
+      Australia:'Incluye el escudo de Gweagal y otros objetos aborígenes; hay reclamaciones activas de comunidades y del Gobierno australiano.',
+      Greece:'Incluye los mármoles del Partenón (frisos de Fidias), retirados por Lord Elgin entre 1801 y 1805.',
+    },
+  },
+  louvre: {
+    name:'Museo del Louvre', country:'Francia', museums:['Museo del Louvre'],
+    headline:'≈480.000 obras · 8 departamentos · 35.000 expuestas',
+    source:'Cifras aproximadas publicadas por el Louvre y Wikipedia, por departamento. Los totales del Próximo Oriente y del mundo clásico agrupan varios países (regionales), no son recuentos por país.',
+    counts:{ Egypt:50000, Iraq:100000, Iran:100000, Syria:100000, Lebanon:100000, Greece:45000, Italy:45000 },
+    notes:{
+      Egypt:'Departamento de Antigüedades Egipcias: una de las mayores colecciones fuera de El Cairo.',
+      Iraq:'Departamento de Antigüedades del Próximo Oriente (≈100.000 obras compartidas: Irak, Irán, Siria, Líbano…).',
+      Iran:'Cifra del Departamento del Próximo Oriente (≈100.000 obras regionales, no solo de Irán).',
+      Syria:'Cifra del Departamento del Próximo Oriente (≈100.000 obras regionales).',
+      Lebanon:'Cifra del Departamento del Próximo Oriente (≈100.000 obras regionales).',
+      Greece:'Departamento griego, etrusco y romano (≈45.000 obras, compartidas con Italia y Chipre).',
+      Italy:'Departamento griego, etrusco y romano (≈45.000 obras, compartidas con Grecia).',
+    },
+  },
+  met: {
+    name:'Metropolitan Museum', country:'EE. UU.', museums:['Metropolitan Museum'],
+    headline:'≈1,5 millones de obras · colección permanente de más de 2 M de piezas',
+    source:'Cifras aproximadas del propio Met y de Wikipedia, por departamento. Las de arte griego y romano y de arte asiático agrupan varios países (regionales). El Met subraya que gran parte de su fondo egipcio procede de sus propias excavaciones (1906–1935) mediante "reparto de hallazgos".',
+    counts:{ Egypt:26000, Greece:17000, Italy:13000, China:12000, India:8000, Cambodia:2000 },
+    notes:{
+      Egypt:'≈26.000 objetos egipcios en 40 galerías; buena parte de excavaciones del propio museo con reparto de hallazgos.',
+      Greece:'Departamento de arte griego y romano (≈30.000 obras compartidas: Grecia, Italia y Chipre).',
+      Italy:'Departamento de arte griego y romano (≈30.000 obras compartidas con Grecia).',
+      China:'Departamento de arte asiático (≈35.000 obras; cifra por país aproximada).',
+      India:'Departamento de arte asiático (cifra aproximada).',
+      Cambodia:'Arte jemer; el Met devolvió 14 esculturas a Camboya en 2023 tras investigaciones de tráfico.',
+    },
+  },
+  berlin: {
+    name:'Museos de Berlín', country:'Alemania', museums:['Neues Museum','Pergamonmuseum'],
+    headline:'Isla de los Museos (UNESCO) · Neues Museum + Pergamonmuseum',
+    source:'Cifras aproximadas de las colecciones estatales de Berlín (Staatliche Museen). Berlín no publica recuentos por país; se muestran estimaciones de sus grandes colecciones egipcia (Neues Museum) y de Próximo Oriente y arquitectura antigua (Pergamonmuseum).',
+    counts:{ Egypt:4000, Iraq:1000, Turkey:800, Greece:600 },
+    notes:{
+      Egypt:'Una de las mayores colecciones egipcias del mundo (Neues Museum); ≈2.500 piezas en exposición, incluida Nefertiti.',
+      Iraq:'Pergamonmuseum: material de Babilonia, incluida la Puerta de Ishtar (cifra aproximada).',
+      Turkey:'Pergamonmuseum: Altar de Pérgamo y Puerta del mercado de Mileto (cifra aproximada).',
+      Greece:'Colección de Antigüedades Clásicas (Antikensammlung); cifra aproximada.',
+    },
+  },
+  vatican: {
+    name:'Museos Vaticanos', country:'Ciudad del Vaticano', museums:['Museos Vaticanos'],
+    headline:'≈70.000 piezas en 26 galerías · fundados en el s. XVI',
+    source:'Cifras aproximadas según la descripción propia de los Museos Vaticanos. El fondo egipcio corresponde a las piezas expuestas del Museo Gregoriano Egipcio; el Vaticano no publica un desglose completo por país.',
+    counts:{ Egypt:1000 },
+    notes:{ Egypt:'Museo Gregoriano Egipcio (fundado en 1839): momias, sarcófagos y estelas, en su mayoría de colecciones adquiridas en el s. XIX.' },
+  },
+  hermitage: {
+    name:'Museo Hermitage', country:'Rusia', museums:['Museo Hermitage'],
+    headline:'≈3,2 millones de objetos · antiguo Palacio de Invierno de los zares',
+    source:'Cifra total de la colección según el propio Hermitage. El fondo egipcio procede en gran parte de la colección del egiptólogo Vladimir Golenishchev, adquirida en 1909; no hay desglose oficial por país para el resto de los fondos.',
+    counts:{ Egypt:6000 },
+    notes:{ Egypt:'Colección Golenishchev (adquirida en 1909): más de 6.000 piezas, una de las mayores colecciones egipcias fuera de Egipto.' },
+  },
+  rijks: {
+    name:'Museos de los Países Bajos', country:'Países Bajos', museums:['Rijksmuseum','Wereldmuseum'],
+    headline:'Rijksmuseum + Wereldmuseum · restitución colonial de 2023',
+    source:'Cifras del comunicado oficial del Gobierno neerlandés (6 jul. 2023): 478 objetos devueltos a Indonesia (335 del "Tesoro de Lombok") y 6 a Sri Lanka. Las colecciones estaban repartidas entre el Rijksmuseum y el Museo Nacional de Culturas del Mundo (Wereldmuseum).',
+    counts:{ Indonesia:478, 'Sri Lanka':6 },
+    notes:{
+      Indonesia:'478 objetos indonesios reconocidos como saqueados y devueltos en 2023; 335 pertenecían al "Tesoro de Lombok", tomado del palacio real de Lombok en 1894.',
+      'Sri Lanka':'6 objetos devueltos en 2023, entre ellos el "Cañón de Kandy", tomado por la Compañía Neerlandesa de las Indias Orientales en el s. XVIII.',
+    },
+  },
+  va: {
+    name:'Victoria and Albert Museum', country:'Reino Unido', museums:['Victoria and Albert Museum'],
+    headline:'≈2,8 millones de objetos · el mayor museo de artes decorativas del mundo',
+    source:'Cifra del Departamento de Asia Meridional según el propio V&A; agrupa India, Pakistán, Bangladés, Sri Lanka y otros países de la región, no es exclusiva de India.',
+    counts:{ India:60000 },
+    notes:{ India:'Departamento de Asia Meridional (≈60.000 obras regionales). Incluye el autómata "Tigre de Tipu" y los mármoles budistas de Amaravati.' },
+  },
+  quaibranly: {
+    name:'Museo del Quai Branly', country:'Francia', museums:['Museo del Quai Branly'],
+    headline:'≈370.000 objetos de África, Asia, Oceanía y América · abierto en 2006',
+    source:'Cifra total según el propio museo. La cifra de Malí corresponde a la misión Dakar-Yibuti (1931-1933), que recorrió varios países africanos; el material dogon fue su resultado más documentado.',
+    counts:{ Mali:3600 },
+    notes:{ Mali:'Misión etnográfica Dakar-Yibuti (1931-1933): ≈3.600 objetos, en gran parte arte dogon; cifra regional, no exclusiva de Malí.' },
+  },
+  smithsonian: {
+    name:'Smithsonian – Museo Nacional de Arte Africano', country:'EE. UU.', museums:['Smithsonian – Museo Nacional de Arte Africano'],
+    headline:'≈12.000 piezas · primer museo de EE. UU. en devolver Bronces de Benín',
+    source:'Cifras según el comunicado del Smithsonian (2022) sobre los Bronces de Benín identificados en su colección.',
+    counts:{ Nigeria:10 },
+    notes:{ Nigeria:'El Smithsonian identificó 39 Bronces de Benín en su colección y devolvió la propiedad de 29 a Nigeria en 2022; cifra aquí: piezas restantes bajo custodia de EE. UU.' },
+  },
+};
+
+const PIECES = [
+  { museum:'British Museum', en:'Greece', name:'Mármoles del Partenón', created:'447–432 a.C.', left:'1801–1805', status:'En negociación',
+    desc:'Frisos y esculturas del templo de Atenea que Lord Elgin retiró de la Acrópolis. Grecia reclama su devolución desde hace dos siglos.' },
+  { museum:'British Museum', en:'Egypt', name:'Piedra de Rosetta', created:'196 a.C.', left:'1801', status:'Reclamada',
+    desc:'Estela trilingüe que permitió descifrar los jeroglíficos. Capturada por el ejército británico a los franceses en 1801.' },
+  { museum:'British Museum', en:'Nigeria', name:'Bronces de Benín', created:'s. XVI–XVIII', left:'1897', status:'Parcial. devueltos',
+    desc:'Más de 900 placas y esculturas saqueadas del palacio del Oba de Benín en la expedición punitiva británica de 1897.' },
+  { museum:'British Museum', en:'Iraq', name:'Cilindro de Ciro', created:'~539 a.C.', left:'1879', status:'Reclamado',
+    desc:'Cilindro de arcilla con una proclama de Ciro el Grande, hallado en Babilonia. Irán lo considera un símbolo nacional.' },
+  { museum:'British Museum', en:'Turkey', name:'Mausoleo de Halicarnaso', created:'s. IV a.C.', left:'1846–1857', status:'Reclamado',
+    desc:'Fragmentos escultóricos de una de las siete maravillas del mundo antiguo, excavados y trasladados a Londres.' },
+  { museum:'Museo del Louvre', en:'Egypt', name:'Zodiaco de Dendera', created:'~50 a.C.', left:'1821', status:'Reclamado',
+    desc:'Relieve astronómico del techo del templo de Hathor, arrancado con sierras y explosivos en 1821 y vendido a Francia.' },
+  { museum:'Museo del Louvre', en:'Greece', name:'Venus de Milo', created:'~130 a.C.', left:'1820', status:'En el Louvre',
+    desc:'Estatua griega hallada en la isla de Milos en 1820 y adquirida por Francia. Símbolo del museo.' },
+  { museum:'Museo del Louvre', en:'Greece', name:'Victoria de Samotracia', created:'~190 a.C.', left:'1863', status:'En el Louvre',
+    desc:'Victoria alada hallada en 1863 y llevada a París, donde preside la gran escalinata Daru.' },
+  { museum:'Museo del Louvre', en:'Iraq', name:'Estela de Naram-Sin', created:'~2250 a.C.', left:'1898', status:'En el Louvre',
+    desc:'Estela de la victoria del rey acadio, hallada en Susa por arqueólogos franceses y enviada a París.' },
+  { museum:'Museos Vaticanos', en:'Greece', name:'Fragmentos del Partenón (Vaticano)', created:'447–432 a.C.', left:'s. XIX', status:'Devuelto (2023)',
+    desc:'Tres fragmentos escultóricos del Partenón que el Vaticano devolvió a Grecia en marzo de 2023, décadas después de haberlos conservado en sus museos.' },
+  { museum:'Victoria and Albert Museum', en:'India', name:'Tigre de Tipu', created:'~1793', left:'1799', status:'En el V&A',
+    desc:'Autómata musical de madera que representa a un tigre devorando a un soldado británico, tomado del palacio de Tipu Sultán en Seringapatam.' },
+  { museum:'Victoria and Albert Museum', en:'India', name:'Mármoles de Amaravati', created:'s. I a.C.–III d.C.', left:'s. XIX', status:'Reclamado',
+    desc:'Relieves budistas en piedra caliza de la gran estupa de Amaravati, retirados durante el dominio colonial británico.' },
+  { museum:'Museo del Quai Branly', en:'Benin', name:'Tesoros reales de Abomey', created:'s. XIX', left:'1892', status:'Devuelto (2021)',
+    desc:'26 tronos, estatuas y objetos rituales del Reino de Dahomey (actual Benín), saqueados por tropas coloniales francesas y devueltos por Francia en noviembre de 2021.' },
+  { museum:'Smithsonian – Museo Nacional de Arte Africano', en:'Nigeria', name:'Bronces de Benín (Smithsonian)', created:'s. XVI–XVIII', left:'s. XIX–XX', status:'Parcial. devueltos',
+    desc:'De 39 Bronces de Benín identificados en la colección, el Smithsonian devolvió la propiedad de 29 a Nigeria en 2022, primer gran museo estadounidense en hacerlo.' },
+  { museum:'British Museum', en:'Ethiopia', name:'Tesoros de Maqdala', created:'s. XVIII–XIX', left:'1868', status:'Reclamado',
+    desc:'Tabots sagrados, coronas y manuscritos saqueados tras la batalla de Maqdala en 1868. Etiopía reclama su devolución; algunos tabots ni siquiera se exhiben por su carácter sagrado.' },
+  { museum:'British Museum', en:'Australia', name:'Escudo de Gweagal', created:'s. XVIII', left:'1770', status:'Reclamado',
+    desc:'Escudo de corteza asociado al primer encuentro entre el pueblo gweagal y la expedición de James Cook en Botany Bay (1770). Reclamado por descendientes aborígenes.' },
+  { museum:'Rijksmuseum', en:'Indonesia', name:'Tesoro de Lombok', created:'s. XVIII–XIX', left:'1894', status:'Parcial. devueltos',
+    desc:'Oro, plata y piedras preciosas tomados del palacio real de Lombok en 1894. En 2023 los Países Bajos devolvieron 335 piezas de este tesoro a Indonesia.' },
+  { museum:'Wereldmuseum', en:'Sri Lanka', name:'Cañón de Kandy', created:'s. XVIII', left:'s. XVIII', status:'Devuelto (2023)',
+    desc:'Cañón ceremonial de bronce, plata y oro del reino de Kandy, tomado por la Compañía Neerlandesa de las Indias Orientales. Devuelto a Sri Lanka en 2023.' },
+];
+
+const STATUS_COLOR = {
+  'Reclamada':'#D67A6E', 'Reclamado':'#D67A6E', 'En negociación':'#D2A24C',
+  'Parcial. devueltos':'#6DB79C', 'En el Louvre':'#8A8F9C', 'En el V&A':'#8A8F9C',
+  'Devuelto (2023)':'#6DB79C', 'Devuelto (2021)':'#6DB79C',
+};
+
+function fmt(n){ return n.toLocaleString('es-ES'); }
+function flagHtml(code, cls){
+  const iso = code ? code.toLowerCase() : null;
+  return iso ? `<span class="flag ${cls} fi fi-${iso}"></span>` : `<span class="flag ${cls}" style="background:var(--panel-3)"></span>`;
+}
+function flagImgUrl(code){ return `https://flagcdn.com/w80/${code.toLowerCase()}.png`; }
+
+// invert HOLDERS -> per origin country: which museums hold it + counts
+function buildOriginIndex(){
+  const idx = {};
+  Object.entries(HOLDERS).forEach(([key,h]) => {
+    Object.entries(h.counts).forEach(([en,count]) => {
+      (idx[en] = idx[en] || []).push({ key, count });
+    });
+  });
+  Object.values(idx).forEach(list => list.sort((a,b) => b.count - a.count));
+  return idx;
+}
+const ORIGIN_INDEX = buildOriginIndex();
+const ORIGIN_TOTALS = Object.fromEntries(Object.entries(ORIGIN_INDEX)
+  .map(([en,list]) => [en, list.reduce((a,b) => a+b.count, 0)]));
+const ORIGINS_SORTED = Object.keys(ORIGIN_INDEX).sort((a,b) => ORIGIN_TOTALS[b] - ORIGIN_TOTALS[a]);
+const GRAND_TOTAL = Object.values(ORIGIN_TOTALS).reduce((a,b) => a+b, 0);
+
+class Atlas{
+  constructor(){
+    this.selected = null;
+    this.showNetwork = false;
+    this.openHold = null;
+    this.k = 1;
+    this.world = null;
+    this.reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.railStaggered = false;
+    this.gsap = window.gsap;
+
+    this.mapEl = document.getElementById('map');
+    this.loadingEl = document.getElementById('loading');
+    this.originsEl = document.getElementById('origins');
+    this.panel = document.getElementById('panel');
+    this.panelInner = document.getElementById('panelInner');
+    this.hudBig = document.getElementById('hudBig');
+    this.hudSub = document.getElementById('hudSub');
+    this.hudStats = document.getElementById('hudStats');
+    this.netBtn = document.getElementById('netBtn');
+    this.themeBtn = document.getElementById('themeToggle');
+    this.theme = document.documentElement.getAttribute('data-theme') || 'dark';
+    this.renderThemeIcon();
+    this.themeBtn.onclick = () => this.toggleTheme();
+
+    document.getElementById('zoomIn').onclick = () => this.svg && this.svg.transition().duration(300).call(this.zoom.scaleBy, 1.6);
+    document.getElementById('zoomOut').onclick = () => this.svg && this.svg.transition().duration(300).call(this.zoom.scaleBy, 0.62);
+    document.getElementById('zoomReset').onclick = () => this.resetView();
+    document.addEventListener('keydown', (e) => {
+      if (e.target && e.target.tagName === 'INPUT') return;
+      if (e.key === 'Escape') this.clearSelect();
+      else if (e.key === 'ArrowDown' || e.key === 'ArrowUp'){ e.preventDefault(); this.stepOrigin(e.key === 'ArrowDown' ? 1 : -1); }
+    });
+    this.netBtn.onclick = () => this.toggleNetwork();
+
+    const search = document.getElementById('originSearch');
+    search.addEventListener('keydown', (e) => { if (e.key === 'Enter') this.trySearch(search.value); });
+    search.addEventListener('change', () => this.trySearch(search.value));
+
+    this.renderOriginList();
+    this.renderHud();
+    this.loadWorld();
+  }
+
+  loadWorld(){
+    this.loadingEl.innerHTML = 'Cargando mapa…';
+    this.loadingEl.style.display = 'flex';
+    d3.json(WORLD_URL).then(w => {
+      this.world = w; this.loadingEl.style.display = 'none';
+      if (!this.svg) this.initMap();
+      this.draw();
+    }).catch(() => {
+      this.loadingEl.innerHTML = 'No se pudo cargar el mapa. Revisa tu conexión. <button id="retryBtn">Reintentar</button>';
+      document.getElementById('retryBtn').onclick = () => this.loadWorld();
+    });
+  }
+
+  trySearch(value){
+    if (!value) return;
+    const v = value.trim().toLowerCase();
+    const match = ORIGINS_SORTED.find(en => (ES[en]||en).toLowerCase() === v)
+      || ORIGINS_SORTED.find(en => (ES[en]||en).toLowerCase().includes(v));
+    if (match){ this.selectOrigin(match); document.getElementById('originSearch').blur(); }
+  }
+
+  stepOrigin(dir){
+    const cur = this.selected ? ORIGINS_SORTED.indexOf(this.selected) : -1;
+    let ni = cur + dir;
+    ni = Math.max(0, Math.min(ORIGINS_SORTED.length - 1, ni));
+    this.selectOrigin(ORIGINS_SORTED[ni]);
+  }
+
+  toggleTheme(){
+    this.theme = this.theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', this.theme);
+    localStorage.setItem('atlas-theme', this.theme);
+    this.renderThemeIcon();
+  }
+  renderThemeIcon(){
+    const sun = '<svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor"><circle cx="8" cy="8" r="3.4"/><g stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><line x1="8" y1="0.6" x2="8" y2="2.4"/><line x1="8" y1="13.6" x2="8" y2="15.4"/><line x1="0.6" y1="8" x2="2.4" y2="8"/><line x1="13.6" y1="8" x2="15.4" y2="8"/><line x1="2.75" y1="2.75" x2="4" y2="4"/><line x1="12" y1="12" x2="13.25" y2="13.25"/><line x1="2.75" y1="13.25" x2="4" y2="12"/><line x1="12" y1="4" x2="13.25" y2="2.75"/></g></svg>';
+    const moon = '<svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor"><path d="M14.2 9.7A6.3 6.3 0 0 1 6.3 1.8 6.6 6.6 0 1 0 14.2 9.7Z"/></svg>';
+    this.themeBtn.innerHTML = this.theme === 'light' ? sun : moon;
+    this.themeBtn.setAttribute('aria-label', this.theme === 'light' ? 'Cambiar a modo oscuro' : 'Cambiar a modo claro');
+  }
+
+  countUp(el){
+    const to = +el.dataset.val;
+    if (this.reduceMotion || !this.gsap){ el.textContent = fmt(to); return; }
+    const o = { v:0 };
+    this.gsap.to(o, { v:to, duration:0.9, ease:'power2.out',
+      onUpdate:() => { el.textContent = fmt(Math.round(o.v)); } });
+  }
+
+  initMap(){
+    const svg = d3.select(this.mapEl).append('svg')
+      .attr('viewBox', `0 0 ${W} ${H}`).attr('preserveAspectRatio','xMidYMid meet')
+      .style('width','100%').style('height','100%').style('display','block');
+    this.svg = svg;
+
+    const defs = svg.append('defs');
+    const glow = defs.append('radialGradient').attr('id','originGlow');
+    glow.append('stop').attr('offset','0%').attr('stop-color','var(--accent)').attr('stop-opacity',0.55);
+    glow.append('stop').attr('offset','100%').attr('stop-color','var(--accent)').attr('stop-opacity',0);
+
+    const land = topojson.feature(this.world, this.world.objects.countries);
+    const proj = d3.geoNaturalEarth1().fitExtent([[14,12],[W-14,H-26]], land);
+    this.proj = proj;
+    this.pathGen = d3.geoPath(proj);
+
+    const g = svg.append('g');
+    this.g = g;
+    g.append('path').datum({type:'Sphere'}).attr('d', this.pathGen).attr('fill', 'var(--sea)').attr('stroke','var(--line)').attr('stroke-width',0.8);
+    g.append('path').datum(d3.geoGraticule10()).attr('d', this.pathGen).attr('fill','none').attr('stroke','var(--text)').attr('stroke-opacity',0.05).attr('stroke-width',0.5);
+
+    this.featByName = {};
+    land.features.forEach(f => { this.featByName[f.properties.name] = f; });
+
+    const datalist = document.getElementById('originList');
+    ORIGINS_SORTED.map(en => ES[en]||en).sort((a,b)=>a.localeCompare(b,'es'))
+      .forEach(name => { const opt = document.createElement('option'); opt.value = name; datalist.appendChild(opt); });
+
+    const self = this;
+    this.countries = g.append('g').selectAll('path').data(land.features).enter().append('path')
+      .attr('d', this.pathGen)
+      .attr('fill', d => ORIGIN_INDEX[d.properties.name] ? 'var(--map-country)' : 'var(--map-nodata)')
+      .attr('stroke','var(--bg)').attr('stroke-width',0.5)
+      .style('cursor', d => ORIGIN_INDEX[d.properties.name] ? 'pointer' : 'default')
+      .on('mouseover', function(ev,d){ if(ORIGIN_INDEX[d.properties.name]){ d3.select(this).attr('fill','var(--map-hover)'); self.showTip(self.originTip(d.properties.name), ev);} })
+      .on('mousemove', (ev)=> self.moveTip(ev))
+      .on('mouseout', function(ev,d){ d3.select(this).attr('fill', ORIGIN_INDEX[d.properties.name] ? 'var(--map-country)' : 'var(--map-nodata)'); self.hideTip(); })
+      .on('click', (ev,d)=>{ if(ORIGIN_INDEX[d.properties.name]){ ev.stopPropagation(); self.selectOrigin(d.properties.name);} });
+
+    this.arcLayer = g.append('g').style('pointer-events','none');
+    this.nodeLayer = g.append('g');
+
+    this.zoom = d3.zoom().scaleExtent([1,10]).translateExtent([[0,0],[W,H]])
+      .on('zoom', (ev) => {
+        g.attr('transform', ev.transform);
+        this.k = ev.transform.k;
+        this.rescale();
+      });
+    svg.call(this.zoom);
+    svg.on('click', () => this.clearSelect());
+
+    const tip = document.createElement('div');
+    tip.className = 'tooltip';
+    this.mapEl.appendChild(tip); this.tip = tip;
+  }
+
+  rescale(){
+    const k = this.k;
+    this.arcLayer.selectAll('path.arc').attr('stroke-width', function(){ return (+d3.select(this).attr('data-w')) / k; });
+    this.nodeLayer.selectAll('g.node-scale').attr('transform', d => `translate(${d.x},${d.y}) scale(${1/k})`);
+    if (this.countries) this.countries.attr('stroke-width', 0.5/k);
+  }
+
+  originTip(en){
+    const list = ORIGIN_INDEX[en];
+    return `<b>${ES[en]||en}</b><br><span class="tt-mono" style="color:#D2A24C">${fmt(ORIGIN_TOTALS[en])}</span> piezas <span style="color:#969AA6">· ${list.length} ${list.length===1?'museo':'museos'}</span>`;
+  }
+  showTip(html, ev){ this.tip.innerHTML = html; this.tip.style.opacity = 1; this.moveTip(ev); }
+  moveTip(ev){
+    const r = this.mapEl.getBoundingClientRect();
+    let x = ev.clientX - r.left + 14, y = ev.clientY - r.top + 14;
+    if (x > r.width - 190) x -= 200;
+    this.tip.style.left = x+'px'; this.tip.style.top = y+'px';
+  }
+  hideTip(){ this.tip.style.opacity = 0; }
+
+  // ---------- drawing arcs + nodes ----------
+  arcPath(x1,y1,x2,y2){
+    const dx=x2-x1, dy=y2-y1, dist=Math.hypot(dx,dy)||1;
+    const mx=(x1+x2)/2, my=(y1+y2)/2, curve=Math.min(90, dist*0.32);
+    const nx=-dy/dist, ny=dx/dist;
+    return `M${x1.toFixed(1)},${y1.toFixed(1)} Q${(mx+nx*curve).toFixed(1)},${(my+ny*curve).toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}`;
+  }
+  originPoint(en){ const f=this.featByName[en]; return f ? this.pathGen.centroid(f) : null; }
+  museumPoint(key){ const p=HOST_POINT[key]; return p ? this.proj(p) : null; }
+
+  draw(){
+    if (!this.arcLayer) return;
+    this.arcLayer.selectAll('*').remove();
+    this.nodeLayer.selectAll('*').remove();
+
+    if (this.selected){ this.drawSelected(this.selected); }
+    else if (this.showNetwork){ this.drawNetwork(); }
+    this.rescale();
+  }
+
+  drawNetwork(){
+    const wScale = d3.scaleSqrt().domain([1, d3.max(Object.values(HOLDERS).flatMap(h=>Object.values(h.counts)))]).range([0.6,5]);
+    ORIGINS_SORTED.forEach(en => {
+      const o = this.originPoint(en); if(!o) return;
+      ORIGIN_INDEX[en].forEach(({key,count}) => {
+        const m = this.museumPoint(key); if(!m) return;
+        this.arcLayer.append('path').attr('class','arc dim')
+          .attr('data-w', wScale(count).toFixed(2))
+          .attr('d', this.arcPath(o[0],o[1],m[0],m[1]));
+      });
+    });
+    // small museum dots
+    const seen = {};
+    Object.keys(HOLDERS).forEach(key => {
+      const m = this.museumPoint(key); if(!m) return;
+      this.nodeLayer.append('g').attr('class','node-scale').datum({x:m[0],y:m[1]})
+        .append('circle').attr('r',3).attr('fill','var(--steel)').attr('opacity',0.85);
+    });
+  }
+
+  drawSelected(en){
+    const o = this.originPoint(en); if(!o) return;
+    const list = ORIGIN_INDEX[en];
+    const wScale = d3.scaleSqrt().domain([1, d3.max(list, d=>d.count)]).range([1.4, 9]);
+
+    // arcs
+    const pts = [o];
+    list.forEach(({key,count}) => {
+      const m = this.museumPoint(key); if(!m) return;
+      pts.push(m);
+      const w = wScale(count);
+      this.arcLayer.append('path').attr('class','arc live')
+        .attr('data-w', w.toFixed(2))
+        .attr('stroke-dasharray','7 5')
+        .attr('d', this.arcPath(o[0],o[1],m[0],m[1]));
+    });
+
+    // museum nodes (chip with flag + count), offset overlaps
+    const placed = [];
+    list.forEach(({key,count}) => {
+      const m = this.museumPoint(key); if(!m) return;
+      let [mx,my] = m;
+      placed.forEach(p => { if (Math.hypot(mx-p[0],my-p[1]) < 16){ my -= 20; } });
+      placed.push([mx,my]);
+      const h = HOLDERS[key];
+      const iso = HOLDER_ISO[h.country];
+      const txt = fmt(count), cw = 34 + txt.length*6.9;
+      const node = this.nodeLayer.append('g').attr('class','node-scale m-node').datum({x:mx,y:my})
+        .style('cursor','pointer');
+      node.append('rect').attr('class','m-chip').attr('x',-cw/2).attr('y',-10).attr('width',cw).attr('height',20).attr('rx',5)
+        .attr('fill','var(--panel-2)').attr('stroke','var(--steel)').attr('stroke-width',1.2);
+      if (iso){
+        // clip lives in nodeLayer (cleared every draw()) and is keyed per museum `key`, not per iso:
+        // the flag box sits at the chip's own left edge (-cw/2), which shifts with cw (count-text length),
+        // so a clip shared by iso alone would go stale the moment the same country shows up with a different count
+        const clipId = 'mclip-'+key;
+        this.nodeLayer.append('clipPath').attr('id',clipId)
+          .append('rect').attr('x',-cw/2).attr('y',-10).attr('width',22).attr('height',20).attr('rx',5);
+        node.append('image').attr('href', flagImgUrl(iso)).attr('x',-cw/2-2).attr('y',-11.5).attr('width',26).attr('height',23)
+          .attr('preserveAspectRatio','xMidYMid slice').attr('clip-path',`url(#${clipId})`);
+      } else {
+        node.append('rect').attr('x',-cw/2).attr('y',-10).attr('width',22).attr('height',20).attr('rx',5).attr('fill','var(--panel-3)');
+      }
+      node.append('text').attr('x',-cw/2+22+(cw-22)/2).attr('y',1).attr('text-anchor','middle').attr('dominant-baseline','central')
+        .attr('font-size',10.5).style('font-family',"'IBM Plex Mono',monospace").style('font-weight',600).attr('fill','var(--accent)').text(txt);
+      const self=this;
+      node.on('mouseenter', function(ev){ self.showTip(`<b>${h.name}</b><br><span style="color:#969AA6">${h.country} · </span><span class="tt-mono" style="color:#D2A24C">${fmt(count)}</span> <span style="color:#969AA6">piezas de ${ES[en]||en}</span>`, ev); })
+          .on('mousemove', (ev)=> self.moveTip(ev))
+          .on('mouseleave', ()=> self.hideTip())
+          .on('click', (ev)=>{ ev.stopPropagation(); self.expandHold(key); });
+    });
+
+    // origin node (glow + flag disc)
+    const on = this.nodeLayer.append('g').attr('class','node-scale o-node').datum({x:o[0],y:o[1]});
+    on.append('circle').attr('class','o-glow').attr('r',24).attr('fill','url(#originGlow)');
+    const oIso = ORIGIN_ISO[en];
+    if (oIso){
+      const clipId = 'oclip-'+oIso;
+      const defsSel = this.svg.select('defs');
+      if (defsSel.select('#'+clipId).empty()){
+        defsSel.append('clipPath').attr('id',clipId).append('circle').attr('r',13);
+      }
+      on.append('image').attr('href', flagImgUrl(oIso)).attr('x',-14.5).attr('y',-11).attr('width',29).attr('height',22)
+        .attr('preserveAspectRatio','xMidYMid slice').attr('clip-path',`url(#${clipId})`);
+    } else {
+      on.append('circle').attr('r',13).attr('fill','var(--accent)');
+    }
+    on.append('circle').attr('r',13).attr('fill','none').attr('stroke','var(--bg)').attr('stroke-width',1.8);
+
+    this.fitPoints(pts);
+    this.animateScene();
+  }
+
+  animateScene(){
+    if (this.reduceMotion || !this.gsap) return;
+    const arcs = this.arcLayer.selectAll('path.arc').nodes();
+    const mNodes = this.nodeLayer.selectAll('g.m-node').nodes();
+    const oNode = this.nodeLayer.selectAll('g.o-node').nodes();
+    this.gsap.fromTo(arcs, { opacity:0 }, { opacity:0.9, duration:0.5, stagger:0.05, ease:'power1.out' });
+    this.gsap.fromTo(mNodes, { opacity:0 }, { opacity:1, duration:0.4, delay:0.15, stagger:0.05, ease:'power2.out' });
+    this.gsap.fromTo(oNode, { opacity:0 }, { opacity:1, duration:0.4, ease:'power2.out' });
+  }
+
+  fitPoints(pts){
+    if (!pts.length || !this.svg) return;
+    const xs = pts.map(p=>p[0]), ys = pts.map(p=>p[1]);
+    let x0=Math.min(...xs), x1=Math.max(...xs), y0=Math.min(...ys), y1=Math.max(...ys);
+    const padX=(x1-x0)*0.25+70, padY=(y1-y0)*0.25+70;
+    x0-=padX; x1+=padX; y0-=padY; y1+=padY;
+    const dx=x1-x0, dy=y1-y0, cx=(x0+x1)/2, cy=(y0+y1)/2;
+    const k = Math.max(1, Math.min(6, 0.95/Math.max(dx/W, dy/H)));
+    const t = d3.zoomIdentity.translate(W/2 - k*cx, H/2 - k*cy).scale(k);
+    this.svg.transition().duration(700).call(this.zoom.transform, t);
+  }
+  resetView(){ if(this.svg){ this.svg.transition().duration(500).call(this.zoom.transform, d3.zoomIdentity); this.k=1; } }
+
+  // ---------- state ----------
+  selectOrigin(en){
+    this.selected = en; this.showNetwork = false; this.openHold = ORIGIN_INDEX[en][0].key;
+    this.netBtn.classList.remove('active');
+    this.draw(); this.renderOriginList(); this.renderHud(); this.renderPanel();
+  }
+  clearSelect(){
+    if (!this.selected && !this.showNetwork) return;
+    this.selected = null; this.showNetwork = false;
+    this.netBtn.classList.remove('active');
+    this.closePanel(); this.draw(); this.renderOriginList(); this.renderHud();
+    this.resetView();
+  }
+  toggleNetwork(){
+    this.selected = null;
+    this.showNetwork = !this.showNetwork;
+    this.netBtn.classList.toggle('active', this.showNetwork);
+    this.closePanel(); this.renderOriginList(); this.renderHud();
+    this.resetView(); this.draw();
+  }
+  expandHold(key){
+    if (!this.selected) return;
+    this.openHold = (this.openHold === key ? null : key);
+    this.renderPanel();
+    const row = document.querySelector(`.hold[data-key="${key}"]`);
+    if (row) row.scrollIntoView({ behavior:'smooth', block:'nearest' });
+  }
+
+  // ---------- left rail ----------
+  renderOriginList(){
+    this.originsEl.innerHTML = ORIGINS_SORTED.map((en,i) => {
+      const list = ORIGIN_INDEX[en], total = ORIGIN_TOTALS[en];
+      const active = this.selected === en;
+      return `<div class="o-row${active?' active':''}" data-en="${en}">
+        <span class="o-rank">${String(i+1).padStart(2,'0')}</span>
+        ${flagHtml(ORIGIN_ISO[en], 'o-flag')}
+        <span class="o-main">
+          <div class="o-name">${ES[en]||en}</div>
+          <div class="o-meta">${list.length} ${list.length===1?'museo':'museos'}</div>
+        </span>
+        <span class="o-right">
+          <div class="o-count">${fmt(total)}</div>
+          <div class="o-sub">piezas</div>
+        </span>
+      </div>`;
+    }).join('');
+    this.originsEl.querySelectorAll('.o-row').forEach(el => {
+      el.onclick = () => this.selectOrigin(el.dataset.en);
+      el.onmouseenter = () => this.highlightCountry(el.dataset.en, true);
+      el.onmouseleave = () => this.highlightCountry(el.dataset.en, false);
+    });
+    const active = this.originsEl.querySelector('.o-row.active');
+    if (active) active.scrollIntoView({ block:'nearest' });
+    if (!this.railStaggered && !this.reduceMotion && this.gsap){
+      this.railStaggered = true;
+      this.gsap.fromTo(this.originsEl.querySelectorAll('.o-row'), { opacity:0, x:-8 },
+        { opacity:1, x:0, duration:0.35, stagger:0.02, ease:'power2.out' });
+    }
+  }
+
+  highlightCountry(en, on){
+    if (!this.countries || en === this.selected) return;
+    this.countries.filter(d => d.properties.name === en)
+      .attr('fill', on ? 'var(--map-hover)' : (ORIGIN_INDEX[en] ? 'var(--map-country)' : 'var(--map-nodata)'));
+  }
+
+  renderHud(){
+    if (this.selected){
+      const en=this.selected, list=ORIGIN_INDEX[en];
+      this.hudBig.innerHTML = `El patrimonio de <span class="accent">${ES[en]||en}</span>`;
+      this.hudSub.textContent = `repartido por ${list.length} de los 10 grandes museos · sigue los arcos`;
+      this.hudStats.innerHTML = `
+        <div class="stat"><div class="n" style="color:var(--accent)" data-val="${ORIGIN_TOTALS[en]}">0</div><div class="l">Piezas fuera</div></div>
+        <div class="stat"><div class="n" style="color:var(--steel)" data-val="${list.length}">0</div><div class="l">Museos</div></div>`;
+    } else {
+      this.hudBig.innerHTML = `La <span class="accent">diáspora</span> del patrimonio`;
+      this.hudSub.textContent = this.showNetwork
+        ? 'toda la red: cada arco lleva piezas de su país a un museo lejano'
+        : `${Object.keys(HOLDERS).length} grandes museos · ${ORIGINS_SORTED.length} países de origen · elige un país para seguir sus piezas`;
+      this.hudStats.innerHTML = `
+        <div class="stat"><div class="n" style="color:var(--accent)" data-val="${GRAND_TOTAL}">0</div><div class="l">Piezas mapeadas</div></div>
+        <div class="stat"><div class="n" style="color:var(--steel)" data-val="${ORIGINS_SORTED.length}">0</div><div class="l">Países</div></div>`;
+    }
+    this.hudStats.querySelectorAll('.stat .n').forEach(el => this.countUp(el));
+  }
+
+  // ---------- right panel ----------
+  closePanel(){ this.panel.classList.remove('open'); }
+  renderPanel(){
+    const en = this.selected; if(!en){ this.closePanel(); return; }
+    const list = ORIGIN_INDEX[en], total = ORIGIN_TOTALS[en], maxC = list[0].count;
+
+    const holdsHtml = list.map(({key,count}) => {
+      const h = HOLDERS[key];
+      const note = h.notes[en] || '';
+      const pieces = PIECES.filter(p => p.en===en && h.museums.includes(p.museum));
+      const open = this.openHold === key;
+      const piecesHtml = pieces.map(p => `
+        <div class="piece" style="border-left-color:${STATUS_COLOR[p.status]||'#242942'}">
+          <div class="piece-top"><span class="piece-name">${p.name}</span><span class="piece-status" style="color:${STATUS_COLOR[p.status]||'#8A8F9C'};background:${(STATUS_COLOR[p.status]||'#8A8F9C')}22">${p.status}</span></div>
+          <div class="piece-meta">${p.created} · salió en ${p.left}</div>
+          <p class="piece-desc">${p.desc}</p>
+        </div>`).join('');
+      const bodyInner = (note?`<div class="hold-note">${note}</div>`:'')
+        + (pieces.length ? piecesHtml : `<p class="piece-desc" style="padding-left:0">Sin piezas emblemáticas catalogadas aquí; el museo conserva ${fmt(count)} objetos de ${ES[en]||en}.</p>`);
+      return `<div class="hold${open?' open':''}" data-key="${key}">
+        <div class="hold-head" data-key="${key}">
+          ${flagHtml(HOLDER_ISO[h.country], 'hold-flag')}
+          <div class="hold-main">
+            <div class="hold-name">${h.name}</div>
+            <div class="hold-bar"><i style="width:${Math.max(6,Math.round(count/maxC*100))}%"></i></div>
+          </div>
+          <div class="hold-count"><div class="c">${fmt(count)}</div><div class="caret">${open?'▲':'▼'}</div></div>
+        </div>
+        <div class="hold-body">${bodyInner}</div>
+      </div>`;
+    }).join('');
+
+    this.panelInner.innerHTML = `
+      <div class="pnl-hero">
+        <div class="pnl-top">
+          ${flagHtml(ORIGIN_ISO[en], 'pnl-flag')}
+          <div class="pnl-titles">
+            <div class="pnl-kicker">País de origen</div>
+            <h2 class="pnl-name">${ES[en]||en}</h2>
+          </div>
+          <button class="pnl-close" id="pnlClose" aria-label="Cerrar">✕</button>
+        </div>
+        <div class="pnl-headline">
+          <div class="ph-block"><div class="n gold" data-val="${total}">0</div><div class="l">piezas documentadas<br>fuera del país</div></div>
+          <div class="ph-block"><div class="n teal" data-val="${list.length}">0</div><div class="l">museos<br>las custodian</div></div>
+        </div>
+        <div class="pnl-caveat">Cifras aproximadas y parciales: muchos museos agrupan por región o no publican por país. Suelen quedar muy por debajo del volumen real fuera de origen.</div>
+      </div>
+      <div class="pnl-sec">
+        <div class="pnl-label">Dónde están · toca para ver piezas</div>
+        ${holdsHtml}
+      </div>
+      <p class="pnl-source">Fuente principal (${HOLDERS[list[0].key].name}): ${HOLDERS[list[0].key].source}</p>`;
+
+    this.panel.classList.add('open');
+    document.getElementById('pnlClose').onclick = () => this.clearSelect();
+    this.panelInner.querySelectorAll('.hold-head').forEach(el => el.onclick = () => this.expandHold(el.dataset.key));
+    this.panelInner.querySelectorAll('.ph-block .n').forEach(el => this.countUp(el));
+    if (!this.reduceMotion && this.gsap){
+      this.gsap.fromTo(this.panelInner.querySelector('.pnl-hero'), { opacity:0 }, { opacity:1, duration:0.35, ease:'power1.out' });
+      this.gsap.fromTo(this.panelInner.querySelectorAll('.hold'), { opacity:0, y:10 }, { opacity:1, y:0, duration:0.4, stagger:0.04, ease:'power2.out' });
+    }
+  }
+}
+
+new Atlas();
+</script>
+</body>
+</html>
